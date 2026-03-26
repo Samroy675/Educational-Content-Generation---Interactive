@@ -13,6 +13,8 @@ builder.Services.AddHttpClient<ContentApiService>(client =>
     client.BaseAddress = new Uri(apiBaseUrl!);
 });
 
+builder.Services.AddScoped<StreamingService>();
+
 builder.Services.AddServerSideBlazor()
     .AddCircuitOptions(options =>
     {

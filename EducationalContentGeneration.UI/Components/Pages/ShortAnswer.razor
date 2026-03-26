@@ -5,8 +5,10 @@
 @using EducationalContentGeneration.UI.Helpers
 @using EducationalContentGeneration.UI.Services
 @using System.Text.Json
+@using Microsoft.AspNetCore.SignalR.Client
 @inject IJSRuntime JS
 @inject ContentApiService ContentService
+@inject StreamingService StreamingService;
 
 <TopBar Title="Short Answer Generator" BadgeText="SA" BadgeClass="tag-blue"
         ContentToCopy="@GetCopyContent()" />
@@ -63,8 +65,8 @@
                 <button class="count-btn" @onclick="() => _request.NumberOfQuestions = (byte)Math.Min(30, (_request.NumberOfQuestions ?? 1) + 1)">+</button>
             </div>
         </div>
-        <button class="generate-btn" @onclick="GenerateAsync" disabled="@_isLoading">
-            @(_isLoading ? "⏳ Generating..." : "⚡ Generate Short Answers")
+        <button class="generate-btn" @onclick="GenerateAsync" disabled="@_isStreaming">
+            @(_isStreaming ? "⏳ Generating..." : "⚡ Generate Short Answers")
         </button>
         @if (!string.IsNullOrEmpty(_error))
         {
@@ -73,13 +75,42 @@
     </div>
 
     <div class="preview-panel">
-        @if (_isLoading)
+        @if (_isStreaming)
         {
-            <div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:300px">
-                <div style="font-size:18px;margin-bottom:10px;">🤖 AI is generating short answers...</div>
-                @for (int i = 0; i < 4; i++)
+            <div class="streaming-header">
+                <div class="ai-status">🤖 Generating short answer questions...</div>
+                <div class="progress-text">
+                    @_questions.Count / @_request.NumberOfQuestions completed
+                </div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px;">
+                @for (int i = 0; i < 6; i++)
                 {
-                    <div class="skeleton" style="height:80px;border-radius:12px;width:80%"></div>
+                    if (i < _questions.Count)
+                    {
+                        var q = _questions[i];
+                        var num = i + 1;
+                        <div class="sa-card">
+                            <div class="q-num-inline">Q@(num)</div>
+                            <div class="sa-q">@q.Question</div>
+                            <div class="sa-answer-box">@q.Answer</div>
+                            @if (q.KeyPoints.Any())
+                            {
+                                <div class="form-label" style="margin-top:10px;margin-bottom:5px">Key Points</div>
+                                <div class="sa-keypoints">
+                                    @foreach (var pt in q.KeyPoints)
+                                    {
+                                        <span class="keypoint">@pt</span>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="skeleton" style="height:80px;border-radius:12px"></div>
+                    }
                 }
             </div>
         }
@@ -102,7 +133,8 @@
             </div>
             @for (int i = 0; i < _questions.Count; i++)
             {
-                var q = _questions[i]; var num = i + 1;
+                var q = _questions[i];
+                var num = i + 1;
                 <div class="sa-card">
                     <div class="q-num-inline">Q@(num)</div>
                     <div class="sa-q">@q.Question</div>
@@ -129,10 +161,34 @@
 @code {
     private ContentGenerationRequest _request = new() { ContentType = ContentGenerationType.ShortAnswer, NumberOfQuestions = 5, DifficultyLevel = DifficultyLevel.Medium, ClassLevel = EducationClass.Class6 };
     private List<ShortAnswerQuestion> _questions = new();
-    private bool _isLoading = false;
     private string _error = string.Empty;
     private string _clipboardText = string.Empty;
     private readonly string[] _grades = ["Class6", "Class7", "Class8", "Class9", "Class10"];
+    private bool _isStreaming = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await StreamingService.InitializeAsync();
+
+        StreamingService.On<string>("ReceiveQuestion", HandleChunk);
+        StreamingService.OnCompleted(HandleCompleted);
+    }
+
+    private void HandleChunk(string json)
+    {
+        var question = JsonSerializer.Deserialize<ShortAnswerQuestion>(json, new JsonSerializerOptions
+        {
+            PropertyNameCaseInsensitive = true
+        });
+        if (question != null) _questions.Add(question);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleCompleted()
+    {
+        _isStreaming = false;
+        InvokeAsync(StateHasChanged);
+    }
 
     private async Task GenerateAsync()
     {
@@ -142,27 +198,19 @@
             _error = "Please enter a subject.";
             return;
         }
-        _isLoading = true;
-
-        _questions.Clear();
         StateHasChanged();
 
         try
         {
-            _questions = await ContentService.GenerateShortAnswerAsync(_request);
-            _clipboardText = GenerationHelper.BuildShortAnswerText(_questions);
+            _questions.Clear();
+            _isStreaming = true;
+
+            await StreamingService.SendAsync("StreamContent", _request);
         }
         catch (Exception ex)
         {
             _error = ex.Message;
         }
-
-        var historyItem = HistoryHelper.Create("✏️ Short Answer", _request.Subject, _request.Topic!, _clipboardText);
-
-        var json = JsonSerializer.Serialize(historyItem);
-        await JS.InvokeVoidAsync("edugen.addHistoryItem", json);
-
-        _isLoading = false;
     }
 
     private string GetCopyContent()

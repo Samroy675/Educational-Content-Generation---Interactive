@@ -3,9 +3,11 @@
 @using EducationalContentGeneration.UI.Models
 @using EducationalContentGeneration.UI.Services
 @using System.Text.Json
+@using Microsoft.AspNetCore.SignalR.Client
 @rendermode InteractiveServer  
-@inject ContentApiService ContentService
 @inject IJSRuntime JS
+@inject ContentApiService ContentService
+@inject StreamingService StreamingService
 
 <div class="samroy-bot @(IsOpen ? "open" : "")">
     <div class="samroy-header">
@@ -50,8 +52,8 @@
                       @onkeydown="HandleKeyDown"
                       placeholder="e.g. Generate 8 MCQs for Chemistry, Class 8, Medium difficulty"
                       rows="1"></textarea>
-            <button class="samroy-send" @onclick="SendMessage" disabled="@_isLoading">
-                @(_isLoading ? "⏳" : "➤")
+            <button class="samroy-send" @onclick="SendMessage" disabled="@_isStreaming">
+                @(_isStreaming ? "⏳" : "➤")
             </button>
         </div>
     </div>
@@ -61,15 +63,63 @@
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
     [Inject] private ILogger<SamroyBot> _logger { get; set; } = default!;
-
     private List<ChatMessage> _messages = new();
     private string _inputText = string.Empty;
+    private bool _isStreaming = false;
     private bool _isLoading = false;
+    // private HubConnection? _hubConnection;
+    private string streamedResponse = string.Empty;
+    private ChatMessage? _currentStreamingMessage;
 
     protected override void OnInitialized()
     {
         _messages.Add(new ChatMessage { Role = "assistant", Content = "👋 Hi, I'm Samroy,\nI can help you generate:\n🔠 MCQs\n✏️ Short Answers\n📜 Long Answers\n💬 Evaluate user answers\n📋 Full Question Paper\nJust tell me what you need!" });
         _messages.Add(new ChatMessage { Role = "assistant", Content = "Example: Generate 5 MCQs for Chemistry Class 8 on Periodic Table." });
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await StreamingService.InitializeAsync();
+
+        StreamingService.On<string>("ReceiveChunk", HandleChunk);
+        StreamingService.OnCompleted(HandleCompleted);
+    }
+
+    private void HandleChunk(string chunk)
+    {
+        streamedResponse += chunk;
+
+        if (_currentStreamingMessage == null)
+        {
+            var loading = _messages.LastOrDefault(m => m.IsLoading);
+            if (loading != null) _messages.Remove(loading);
+
+            _currentStreamingMessage = new ChatMessage
+            {
+               Role = "assistant",
+               Content = ""
+            };
+
+            _messages.Add(_currentStreamingMessage);
+        }
+        _currentStreamingMessage.Content = streamedResponse;
+
+        InvokeAsync(StateHasChanged);
+        _ = ScrollToBottom();
+    }
+
+    private void HandleCompleted()
+    {
+        _isStreaming = false;
+        streamedResponse = string.Empty;
+        _currentStreamingMessage = null;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        StreamingService.Remove("ReceiveChunk");
+        StreamingService.Remove(null);
     }
 
     private async Task HandleKeyDown(KeyboardEventArgs e)
@@ -81,55 +131,45 @@
     {
         var text = _inputText.Trim();
 
+        _messages.Add(new ChatMessage { Role = "user", Content = text });
+        _inputText = string.Empty;
+
+        StateHasChanged();
+        await ScrollToBottom();
+
         var lower = text.ToLower();
+
         if(lower.StartsWith("hi") || lower.StartsWith("hello") || lower.Contains("samroy"))
         {
             _messages.Add(new ChatMessage
             {
-                Role = "assistant", Content = "👋 Hi, I'm Samroy,\n What can I help you with today?\nI can generate,\n🔠 MCQs\n✏️ Short Answers\n📜 Long Answers\n💬 Evaluate your answers\n📋 Full Question Paper\nWhat would you like to create?"
+                Role = "assistant", 
+                Content = "👋 Hi, I'm Samroy,\n What can I help you with today?\nI can generate,\n🔠 MCQs\n✏️ Short Answers\n📜 Long Answers\n💬 Evaluate your answers\n📋 Full Question Paper\nWhat would you like to create?"
             });
 
-            _isLoading = false;
             StateHasChanged();
             await ScrollToBottom();
             return;
         }
 
-        if (string.IsNullOrEmpty(text) || _isLoading) return;
-
-        _messages.Add(new ChatMessage { Role = "user", Content = text });
-        _inputText = string.Empty;
-
-        var loadingMsg = new ChatMessage { Role = "assistant", IsLoading = true };
-        _messages.Add(loadingMsg);
-        _isLoading = true;
-        StateHasChanged();
-        await ScrollToBottom();
-
-        PromptResponse? response = null;
-
         try
         {
-            response = await ContentService.GeneratePromptAsync(new Core.Models.PromptRequest { Prompt = text });
+            var loadingMsg = new ChatMessage
+            {
+               Role = "assistant",
+               IsLoading = true
+            };
 
-            _messages.Remove(loadingMsg);
-            _messages.Add(new ChatMessage { Role = "assistant", Content = response.Message });
+            _messages.Add(loadingMsg);
+            streamedResponse = "";
+            _isStreaming = true;
+
+            await StreamingService.SendAsync("StreamPrompt", text);
         }catch(Exception ex)
         {
-            _messages.Remove(loadingMsg);
             _logger.LogError(ex, "Error while processing prompt");
             _messages.Add(new ChatMessage { Role = "assistant", Content = "⚠️ Something went wrong while processing your prompt." });
         }
-
-        if(response != null)
-        {
-            var historyItem = HistoryHelper.Create("💭 Chat", "", "" , response.Message);
-
-            var json = JsonSerializer.Serialize(historyItem);
-            await JS.InvokeVoidAsync("edugen.addHistoryItem", json);
-        }
-
-        _isLoading = false;
         StateHasChanged();
 
         await ScrollToBottom();

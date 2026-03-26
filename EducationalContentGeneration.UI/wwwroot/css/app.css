@@ -1088,9 +1088,9 @@ select.form-control { cursor: pointer; }
     transition: all 0.2s ease;
 }
 
-    .history-item:hover {
-        background: rgba(255,255,255,0.08);
-    }
+.history-item:hover {
+  background: rgba(255,255,255,0.08);
+}
 
 .history-type {
     font-weight: 600;
@@ -1210,5 +1210,90 @@ select.form-control { cursor: pointer; }
     border-radius: 6px;
     margin-top: 10px;
 }
+
+/* -- Streaming -- */
+.streaming-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+    padding: 10px 14px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.08);
+}
+
+.ai-status {
+    font-size: 14px;
+    color: #9fe870;
+}
+
+.progress-text {
+    font-size: 13px;
+    color: #aaa;
+}
+
+.skeleton {
+    background: linear-gradient( 90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.1) 37%, rgba(255,255,255,0.05) 63% );
+    background-size: 400% 100%;
+    animation: shimmer 1.4s ease infinite;
+}
+
+@keyframes shimmer {
+    0% {
+        background-position: 100% 0
+    }
+
+    100% {
+        background-position: -100% 0
+    }
+}
+
+/* -- MCQ Quiz State Styling -- */
+
+.q-option {
+    position: relative;
+    transition: all 0.2s ease;
+}
+
+.q-option.correct {
+    background: rgba(0,212,170,0.15);
+    border-color: rgba(0,212,170,0.6);
+    color: var(--accent);
+}
+
+.q-option.incorrect {
+    background: rgba(255,77,109,0.15);
+    border-color: rgba(255,77,109,0.6);
+    color: var(--danger);
+}
+
+.q-option:hover {
+    transform: scale(1.01);
+    border-color: var(--accent2);
+    color: var(--text);
+}
+
+.opt-icon {
+    position: absolute;
+    right: 12px;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+.correct-icon {
+    color: #00d4aa;
+}
+
+.wrong-icon {
+    color: #ff4d6d;
+}
+
+.q-option.correct, 
+.q-option.incorrect {
+    transform: scale(1.02);
+}
+
+
 
 

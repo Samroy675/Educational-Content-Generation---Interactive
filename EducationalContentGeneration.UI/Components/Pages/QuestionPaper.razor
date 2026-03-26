@@ -6,6 +6,7 @@
 @rendermode InteractiveServer
 @inject IJSRuntime JS
 @inject ContentApiService ContentService
+@inject StreamingService StreamingService
 
 <TopBar Title="Question Paper Builder" BadgeText="Builder" BadgeClass="tag-purple"
         ContentToCopy="@BuildQuestionPaperText()" />
@@ -98,8 +99,17 @@
             </div>
         </div>
 
-        <button class="generate-btn" @onclick="GenerateAsync" disabled="@_isLoading">
-            @(_isLoading ? "⏳ Building..." : "⚡ Build Question Paper")
+        <button class="generate-btn @(_isStreaming ? "loading" : "" )"
+         @onclick="GenerateAsync"
+         disabled="@_isStreaming">
+            @if(_isStreaming)
+            {
+                <span>⏳ Building...</span>
+            }
+            else
+            {
+                <span>⚡ Build Question Paper</span>
+            }
         </button>
         @if (!string.IsNullOrEmpty(_error))
         {
@@ -108,13 +118,17 @@
     </div>
 
     <div class="preview-panel">
-        @if (_isLoading)
+        @if (_isStreaming && !_hasReceivedFirstChunk)
         {
-            <div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:300px">
-                <div style="font-size:18px;margin-bottom:10px;">🤖 AI is generating your question paper...</div>
-                @for (int i = 0; i < 4; i++)
+            <div class="streaming-header">
+                <div class="ai-status">🤖 Building question paper...</div>
+                <div class="progress-text">@GetProgressText()</div>
+            </div>
+
+            <div style="display:flex;flex-direction:column;gap:12px;">
+                @for (int i = 0; i < 6; i++)
                 {
-                    <div class="skeleton" style="height:80px;border-radius:12px;width:80%"></div>
+                    <div class="skeleton" style="height:80px;border-radius:12px"></div>
                 }
             </div>
         }
@@ -140,78 +154,117 @@
                 </div>
             </div>
 
-            @if (_result?.Sections?.Mcq?.Any() == true)
+            @if (_isStreaming || _result?.Sections?.Mcq?.Any() == true)
             {
+                int total = _request.McqCount ?? 0;
+
                 <div class="qp-section-header">
                     <span class="tag tag-green">MCQ</span>
                     Section A — Multiple Choice
-                    <span class="qp-marks-note">@_result.Sections.Mcq.Count × 1 = @_result.Sections.Mcq.Count marks</span>
                 </div>
-                @for (int i = 0; i < _result.Sections.Mcq.Count; i++)
+
+                @for (int i = 0; i < total; i++)
                 {
-                    <McqCard Question="@_result.Sections.Mcq[i]" Number="@(i + 1)" RevisionMode="@(!_examMode)" />
+                    if (i < _result.Sections.Mcq.Count)
+                    {
+                        <QuestionPaperMcqCard Question="@_result.Sections.Mcq[i]" Number="@(i + 1)" RevisionMode="@(!_examMode)" />
+                    }
+                    else if (_isStreaming)
+                    {
+                        <div class="skeleton" style="height:80px;border-radius:12px"></div>
+                    }
                 }
             }
 
-            @if (_result?.Sections?.ShortAnswers?.Any() == true)
+            @if (_isStreaming || _result?.Sections?.ShortAnswers?.Any() == true)
             {
-                var offset = _result.Sections.Mcq.Count;
+                int total = _request.ShortAnswerCount ?? 0;
+                int offset = _result?.Sections.Mcq.Count ?? 0;
+
                 <div class="qp-section-header">
                     <span class="tag tag-blue">SA</span>
                     Section B — Short Answer
-                    <span class="qp-marks-note">@_result.Sections.ShortAnswers.Count × 2 = @(_result.Sections.ShortAnswers.Count * 2) marks</span>
                 </div>
-                @for (int i = 0; i < _result.Sections.ShortAnswers.Count; i++)
+
+                @for (int i = 0; i < total; i++)
                 {
-                    var q = _result.Sections.ShortAnswers[i]; var num = offset + i + 1;
-                    <div class="sa-card">
-                        <div class="q-num-inline">Q@(num)</div>
-                        <div class="sa-q">@q.Question</div>
-                        @if (!_examMode)
-                        {
-                            <div class="sa-answer-box">@q.Answer</div>
-                            @if (q.KeyPoints.Any())
+                    if (i < _result?.Sections.ShortAnswers.Count)
+                    {
+                        var q = _result.Sections.ShortAnswers[i];
+                        var num = offset + i + 1;
+
+                        <div class="sa-card">
+                            <div class="q-num-inline">Q@(num)</div>
+                            <div class="sa-q">@q.Question</div>
+
+                            @if (!_examMode)
                             {
-                                <div class="sa-keypoints" style="margin-top:8px">
-                                    @foreach (var pt in q.KeyPoints)
-                                    {
-                                        <span class="keypoint">@pt</span>
-                                    }
+                                <div class="sa-answer-box">@q.Answer</div>
+
+                                @if (q.KeyPoints?.Any() == true)
+                                {
+                                    <div class="sa-keypoints" style="margin-top:8px">
+                                        @foreach (var pt in q.KeyPoints)
+                                        {
+                                            <span class="keypoint">@pt</span>
+                                        }
+                                    </div>
+                                }
+                            }
+                            else
+                            {
+                                <div style="font-size:11.5px;color:var(--text3);font-family:'DM Mono',monospace;margin-top:4px">
+                                    [2 marks · 3-5 lines]
                                 </div>
                             }
-                        }
-                        else
-                        {
-                            <div style="font-size:11.5px;color:var(--text3);font-family:'DM Mono',monospace;margin-top:4px">[2 marks · 3-5 lines]</div>
-                        }
-                    </div>
+                        </div>
+                    }
+                    else if (_isStreaming)
+                    {
+                        <div class="skeleton" style="height:80px;border-radius:12px"></div>
+                    }
                 }
             }
-
-            @if (_result?.Sections?.LongAnswers?.Any() == true)
+            @if (_isStreaming || _result?.Sections?.LongAnswers?.Any() == true)
             {
-                var laOffset = _result.Sections.Mcq.Count + _result.Sections.ShortAnswers.Count;
+                int total = _request.LongAnswerCount ?? 0;
+                int offset =
+                (_result?.Sections.Mcq.Count ?? 0) +
+                (_result?.Sections.ShortAnswers.Count ?? 0);
+
                 <div class="qp-section-header">
                     <span class="tag tag-purple">LA</span>
                     Section C — Long Answer
-                    <span class="qp-marks-note">@_result.Sections.LongAnswers.Count × 5 = @(_result.Sections.LongAnswers.Count * 5) marks</span>
                 </div>
-                @for (int i = 0; i < _result.Sections.LongAnswers.Count; i++)
+
+                @for (int i = 0; i < total; i++)
                 {
-                    var q = _result.Sections.LongAnswers[i]; var num = laOffset + i + 1;
-                    <div class="sa-card">
-                        <div class="q-num-inline">Q@(num)</div>
-                        <div class="sa-q">@q.Question</div>
-                        @if (!_examMode)
-                        {
-                            <div class="la-section-label">Answer</div>
-                            <div class="sa-answer-box" style="white-space:pre-line">@q.Answer</div>
-                        }
-                        else
-                        {
-                            <div style="font-size:11.5px;color:var(--text3);font-family:'DM Mono',monospace;margin-top:4px">[5 marks · 8-10 lines]</div>
-                        }
-                    </div>
+                    if (i < _result?.Sections.LongAnswers.Count)
+                    {
+                        var q = _result.Sections.LongAnswers[i];
+                        var num = offset + i + 1;
+
+                        <div class="sa-card">
+                            <div class="q-num-inline">Q@(num)</div>
+                            <div class="sa-q">@q.Question</div>
+
+                            @if (!_examMode)
+                            {
+                                <div class="la-section-label">Answer</div>
+                                <div class="sa-answer-box" style="white-space:pre-line">@q.Answer</div>
+                            }
+                            else
+                            {
+                                <div style="font-size:11.5px;color:var(--text3);font-family:'DM Mono',monospace;margin-top:4px">
+                                    [5 marks · 8-10 lines]
+                                </div>
+                            }
+                        </div>
+                    }
+                    else if (_isStreaming)
+                    {
+                        <div class="skeleton" style="height:80px;border-radius:12px"></div>
+                    }
                 }
             }
         }
@@ -220,29 +273,81 @@
 
 @code {
     private ContentGenerationRequest _request = new() { ContentType = Core.Enums.ContentGenerationType.QuestionPaper, DifficultyLevel = Core.Enums.DifficultyLevel.Medium, ClassLevel = Core.Enums.EducationClass.Class6, McqCount = 5, ShortAnswerCount = 3, LongAnswerCount = 2, ExamDuration = 60, TotalMarks = 40 };
-    private QuestionPaperResponse? _result;
-    private bool _isLoading = false;
+    private QuestionPaperResponse? _result = null;
+    private bool _isStreaming = false;
+    private bool _hasStarted = false;
     private bool _examMode = true;
+    private bool _hasReceivedFirstChunk = false;
     private string _error = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await StreamingService.InitializeAsync();
+        StreamingService.On<ExamInfo>("ReceiveExamInfo", HandleExamInfo);
+        StreamingService.On<McqQuestion>("ReceiveMcq", HandleMcq);
+        StreamingService.On<ShortAnswerQuestion>("ReceiveShortAnswer", HandleShortAnswer);
+        StreamingService.On<LongAnswerQuestion>("ReceiveLongAnswer", HandleLongAnswer);
+        StreamingService.OnCompleted(HandleCompleted);
+    }
+
+    private void HandleExamInfo(ExamInfo info)
+    {
+        _result ??= new QuestionPaperResponse();
+        _result.ExamInfo = info;
+        _hasReceivedFirstChunk = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleMcq(McqQuestion mcq)
+    {
+        _result?.Sections.Mcq.Add(mcq);
+        _hasReceivedFirstChunk = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleShortAnswer(ShortAnswerQuestion sa)
+    {
+        _result?.Sections.ShortAnswers.Add(sa);
+        _hasReceivedFirstChunk = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleLongAnswer(LongAnswerQuestion la)
+    {
+        _result?.Sections.LongAnswers.Add(la);
+        _hasReceivedFirstChunk = true;
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleCompleted()
+    {
+        _isStreaming = false;
+        _hasStarted = false;
+        _hasReceivedFirstChunk = false;
+        InvokeAsync(StateHasChanged);
+    }
 
     private async Task GenerateAsync()
     {
+        if (_hasStarted) return;
         _error = string.Empty;
         if (string.IsNullOrWhiteSpace(_request.Subject))
         {
             _error = "Please enter a subject.";
             return;
         }
-        _isLoading = true;
-        StateHasChanged();
 
         try
         {
-            _isLoading = true;
-            StateHasChanged();
+            if (_hasStarted) return;
+            _isStreaming = true;
+            _hasStarted = true;
+            _result = new QuestionPaperResponse();
+            _hasReceivedFirstChunk = false;
 
-            _result = null;
-            _result = await ContentService.GenerateQuestionPaperAsync(_request);
+            await InvokeAsync(StateHasChanged);
+
+            await StreamingService.SendAsync("StreamContent", _request);
 
             var historyItem = HistoryHelper.Create(
                 "📋 Question Paper",
@@ -257,10 +362,6 @@
         catch
         {
             _error = "Failed to generate question paper. Please try again.";
-        }
-        finally
-        {
-            _isLoading = false;
         }
     }
 
@@ -317,5 +418,16 @@
         }
 
         return sb.ToString();
+    }
+
+    private string GetProgressText()
+    {
+        if(_result == null) return "Starting...";
+
+        int total = (_request.McqCount ?? 0) + (_request.ShortAnswerCount ?? 0) + (_request.LongAnswerCount ?? 0);
+
+        int current = (_result.Sections.Mcq?.Count ?? 0) + (_result.Sections.ShortAnswers?.Count ?? 0) + (_result.Sections.LongAnswers?.Count ?? 0);
+
+        return $"{current} / {total} completed";
     }
 }

@@ -1,0 +1,44 @@
+﻿@using EducationalContentGeneration.Core.Models
+
+<div class="q-card">
+    <div class="q-num">Q@(Number)</div>
+    <div class="q-text">@Question.Question</div>
+
+    <div class="q-options">
+        @foreach (var (opt, idx) in Question.Options.Select((o, i) => (o, i)))
+        {
+            var letter = ((char)('A' + idx)).ToString();
+            var correctLetter = Question.CorrectAnswer.Trim().ToUpperInvariant().FirstOrDefault().ToString();
+
+            <div class="q-option @(GetOptionClass(letter, correctLetter))">
+                <span class="opt-letter">@letter</span>
+                @opt
+                @if (RevisionMode && letter == correctLetter)
+                {
+                    <span class="correct opt-icon correct-icon">✔</span>
+                }
+            </div>
+        }
+    </div>
+
+    @if (RevisionMode && !string.IsNullOrEmpty(Question.Explanation))
+    {
+        <div class="explanation-box">
+            <span class="explanation-label">💡 Explanation</span>
+            <p>@Question.Explanation</p>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public McqQuestion Question { get; set; } = null!;
+    [Parameter] public int Number { get; set; }
+    [Parameter] public bool RevisionMode { get; set; }
+
+    private string GetOptionClass(string optionLetter, string correctLetter)
+    {
+        if (!RevisionMode) return "";
+
+        return optionLetter == correctLetter ? "correct" : "";
+    }
+}

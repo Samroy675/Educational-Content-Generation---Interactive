@@ -48,8 +48,8 @@
             </NavLink>
             <!-- Theme toggle -->
             <div class="theme-toggle-row" @onclick="ToggleTheme" title="Toggle light/dark mode">
-                <span>@(_isDark ? "☀️" : "🌙")</span>
-                <span>@(_isDark ? "Light Mode" : "Dark Mode")</span>
+                <span>@(_isDark ? "🌙" : "☀️")</span>
+                <span>@(_isDark ? "Dark Mode" : "Light Mode")</span>
             </div>
         </div>
     </nav>
@@ -80,6 +80,6 @@
     private async Task ToggleTheme()
     {
         _isDark = !_isDark;
-        await JS.InvokeVoidAsync("edugen.setTheme", _isDark ? "dark" : "light");
+        await JS.InvokeVoidAsync("edugen.setTheme", _isDark ? "light" : "dark");
     }
 }

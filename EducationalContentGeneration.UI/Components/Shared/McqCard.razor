@@ -10,21 +10,28 @@
         {
             var letter = ((char)('A' + idx)).ToString();
             var isCorrect = Question.CorrectAnswer.Trim().ToUpper() == letter;
-            <div class="q-option @(isCorrect && _showAnswer ? "correct" : "")"
-                 @onclick="() => SelectOption(letter)">
-                <span class="opt-letter @(isCorrect && _showAnswer ? "active" : "")">@letter</span>
+
+            <div class="q-option @GetOptionClass(letter)" data-selected="@_selectedOption"
+              @onclick=" async () => await SelectOption(letter)">
+
+                <span class="opt-letter">@letter</span>
                 @opt
+
+                @if(_answered)
+                {
+                    var correct = Question.CorrectAnswer.Split('.')[0].Trim().ToUpperInvariant();
+                    if(letter == correct)
+                    {
+                        <span class="opt-icon correct-icon">✔ </span>
+                    }
+                    else if(letter == _selectedOption && _selectedOption != correct)
+                    {
+                        <span class="opt-icon wrong-icon">✘</span>
+                    }
+                }
             </div>
         }
     </div>
-
-    @if (_showAnswer)
-    {
-        <div class="answer-reveal">
-            <span>✓</span>
-            <span>Answer: @Question.CorrectAnswer </span>
-        </div>
-    }
 
     @if (_showExplanation && !string.IsNullOrEmpty(Question.Explanation))
     {
@@ -34,34 +41,56 @@
         </div>
     }
 
-
     <div class="q-actions">
         <button class="q-action-btn" @onclick="CopyQuestion">📋 Copy</button>
-        <button class="q-action-btn" @onclick="() => _showExplanation = !_showExplanation">
-            @(_showExplanation ? "▲ Hide" : "💡 Explain")
-        </button>
-        <button class="q-action-btn" @onclick="() => _showAnswer = !_showAnswer">
-            @(_showAnswer ? "🙈 Hide Answer" : "✓ Show Answer")
+
+        <button class="q-action-btn"
+                disabled="@(!_answered)"
+                @onclick="ToggleExplanation">
+            @(_showExplanation ? "🙈 Hide" : "💡 Explain")
         </button>
     </div>
 </div>
 
 @code {
-    [Parameter, EditorRequired] public Core.Models.McqQuestion Question { get; set; } = null!;
+    [Parameter, EditorRequired] public McqQuestion Question { get; set; } = null!;
     [Parameter] public int Number { get; set; }
     [Parameter] public bool RevisionMode { get; set; } = false;
 
-    private bool _showAnswer = false;
     private bool _showExplanation = false;
+    private string? _selectedOption;
+    private bool _answered = false;
 
-    protected override void OnParametersSet()
+    private async Task SelectOption(string option)
     {
-       _showAnswer = RevisionMode;
+        if (_answered) return;
+
+        _selectedOption = option.ToUpperInvariant();
+        _answered = true;
+
+        _showExplanation = false;
+
+        await InvokeAsync(StateHasChanged);
     }
 
-    private void SelectOption(string _)
+    private void ToggleExplanation()
     {
-        if (RevisionMode) _showAnswer = true; 
+        _showExplanation = !_showExplanation;
+    }
+
+    private string GetOptionClass(string option)
+    {
+        if (!_answered) return "";
+
+        var correct = Question.CorrectAnswer.Split('.')[0].Trim().ToUpperInvariant();
+        var selected = _selectedOption?.Trim().ToUpperInvariant();
+
+        option = option.Trim().ToUpperInvariant();
+
+        if (option == correct) return "correct";
+        if (option == selected && selected != correct) return "incorrect";
+
+        return "";
     }
 
     private async Task CopyQuestion()
@@ -69,6 +98,7 @@
         var text = $"Q{Number}: {Question.Question}\n" +
                    string.Join("\n", Question.Options.Select((o, i) => $"  {(char)('A' + i)}) {o}")) +
                    $"\nAnswer: {Question.CorrectAnswer}";
+
         await JS.InvokeVoidAsync("navigator.clipboard.writeText", text);
         await JS.InvokeVoidAsync("edugen.showToast", "Question copied!");
     }

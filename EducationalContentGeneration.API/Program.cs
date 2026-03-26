@@ -1,4 +1,5 @@
 using EducationalContentGeneration.API.Endpoints;
+using EducationalContentGeneration.API.Hubs;
 using EducationalContentGeneration.API.Services;
 using EducationalContentGeneration.Core.Enums;
 using EducationalContentGeneration.Core.Plugins;
@@ -65,9 +66,22 @@ builder.Services.AddScoped<Kernel>(sp =>
     return kernelBuilder.Build();
 });
 
+builder.Services.AddScoped<PromptProcessingService>();
 builder.Services.AddScoped<GuardrailService>();
 builder.Services.AddScoped<KernelService>();
 builder.Services.AddScoped<ContentGenerationPlugin>();
+builder.Services.AddSignalR();
+
+builder.Services.AddCors(options =>
+{
+    options.AddDefaultPolicy(policy =>
+    {
+        policy.AllowAnyHeader()
+         .AllowAnyHeader()
+         .AllowCredentials()
+         .SetIsOriginAllowed(_ => true);
+    });
+});
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -85,5 +99,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseAuthorization();
+app.UseCors();
 app.MapContentEndpoints();
+app.MapHub<ContentHub>("/contentHub");
 app.Run();

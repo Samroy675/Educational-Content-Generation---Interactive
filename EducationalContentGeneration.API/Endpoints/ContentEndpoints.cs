@@ -16,22 +16,11 @@ namespace EducationalContentGeneration.API.Endpoints
             })
             .WithName("GenerateContent");
 
-            app.MapPost("/api/content/prompt", async Task<IResult> (PromptRequest request, KernelService kernelService, GuardrailService guardrailService) =>
+            app.MapPost("/api/content/prompt", async Task<IResult> (PromptRequest request, PromptProcessingService promptService) =>
             {
-                if (request == null || string.IsNullOrWhiteSpace(request.Prompt)) return Results.BadRequest("Prompt cannot be empty");
-
-                var promptScore = await guardrailService.GetPromptScoreAsync(request.Prompt);
-
-                if(promptScore < 8)
-                {
-                    return Results.BadRequest(new PromptResponse
-                    {
-                        Message = "Sorry, I can only assist with educational content generation."
-                    });
-                }
-                var result = await kernelService.GeneratePromptContentAsync(request.Prompt);
+                var result = await promptService.ProcessPromptAsync(request.Prompt);
                 return Results.Ok(result);
-            })
+            }) 
             .WithName("GeneratePrompt");
         }
     }

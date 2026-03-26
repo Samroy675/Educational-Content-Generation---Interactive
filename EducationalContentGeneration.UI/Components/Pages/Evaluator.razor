@@ -36,9 +36,14 @@
     <div class="preview-panel">
         @if (_isLoading)
         {
+            <div class="streaming-header">
+                <div class="ai-status">🤖 AI is evaluating the answers...</div>
+            </div>
+        }
+        @if (_isLoading)
+        {
             <div style="display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;height:300px">
-                <div style="font-size:18px;margin-bottom:10px;">🤖 AI is evaluating the answers...</div>
-                @for (int i = 0; i < 4; i++)
+                @for (int i = 0; i < 6; i++)
                 {
                     <div class="skeleton" style="height:80px;border-radius:12px;width:80%"></div>
                 }
